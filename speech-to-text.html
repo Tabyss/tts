@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="id">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Speech to Text JSON</title>
+        <style>
+            :root {
+                --bg: #0f1115;
+                --card: #181b22;
+                --line: #2a2f3a;
+                --fg: #e8eaf0;
+                --mut: #9aa3b2;
+                --acc: #5b8cff;
+                --ok: #3ecf8e;
+                --err: #ff6b6b;
+            }
+            @media (prefers-color-scheme: light) {
+                :root {
+                    --bg: #f5f6f9;
+                    --card: #fff;
+                    --line: #dde1e8;
+                    --fg: #1a1d24;
+                    --mut: #5d6675;
+                    --acc: #2f5fe0;
+                    --ok: #12a066;
+                    --err: #d63c3c;
+                }
+            }
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                font:
+                    15px/1.5 system-ui,
+                    -apple-system,
+                    Segoe UI,
+                    Roboto,
+                    sans-serif;
+                background: var(--bg);
+                color: var(--fg);
+            }
+            main {
+                max-width: 820px;
+                margin: 0 auto;
+                padding: 24px 16px 64px;
+            }
+            h1 {
+                font-size: 22px;
+                margin: 0 0 4px;
+            }
+            p.sub {
+                margin: 0 0 20px;
+                color: var(--mut);
+            }
+            .card {
+                background: var(--card);
+                border: 1px solid var(--line);
+                border-radius: 12px;
+                padding: 16px;
+                margin-bottom: 16px;
+            }
+            .drop {
+                border: 2px dashed var(--line);
+                border-radius: 12px;
+                padding: 28px;
+                text-align: center;
+                cursor: pointer;
+                transition: 0.15s;
+                color: var(--mut);
+            }
+            .drop.over,
+            .drop:hover {
+                border-color: var(--acc);
+                color: var(--fg);
+            }
+            .drop strong {
+                color: var(--fg);
+            }
+            .row {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+                gap: 12px;
+                margin-top: 14px;
+            }
+            label {
+                display: block;
+                font-size: 13px;
+                color: var(--mut);
+                margin-bottom: 4px;
+            }
+            select,
+            button {
+                font: inherit;
+            }
+            select {
+                width: 100%;
+                padding: 8px 10px;
+                border-radius: 8px;
+                border: 1px solid var(--line);
+                background: var(--bg);
+                color: var(--fg);
+            }
+            .chk {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin-top: 12px;
+                color: var(--fg);
+                font-size: 14px;
+                cursor: pointer;
+            }
+            button {
+                padding: 10px 16px;
+                border-radius: 8px;
+                border: 1px solid var(--line);
+                background: var(--bg);
+                color: var(--fg);
+                cursor: pointer;
+            }
+            button.primary {
+                background: var(--acc);
+                border-color: var(--acc);
+                color: #fff;
+                font-weight: 600;
+            }
+            button:disabled {
+                opacity: 0.5;
+                cursor: not-allowed;
+            }
+            .actions {
+                display: flex;
+                gap: 8px;
+                flex-wrap: wrap;
+                margin-top: 14px;
+            }
+            audio {
+                width: 100%;
+                margin-top: 12px;
+            }
+            .bar {
+                height: 8px;
+                background: var(--line);
+                border-radius: 99px;
+                overflow: hidden;
+                margin-top: 12px;
+            }
+            .bar > i {
+                display: block;
+                height: 100%;
+                width: 0;
+                background: var(--acc);
+                transition: width 0.2s;
+            }
+            #status {
+                font-size: 14px;
+                color: var(--mut);
+                margin-top: 10px;
+                min-height: 20px;
+            }
+            #status.err {
+                color: var(--err);
+            }
+            #status.ok {
+                color: var(--ok);
+            }
+            pre {
+                margin: 0;
+                max-height: 380px;
+                overflow: auto;
+                background: var(--bg);
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                padding: 12px;
+                font:
+                    12.5px/1.5 ui-monospace,
+                    Menlo,
+                    Consolas,
+                    monospace;
+                white-space: pre-wrap;
+                word-break: break-word;
+            }
+            .hidden {
+                display: none;
+            }
+            .small {
+                font-size: 12.5px;
+                color: var(--mut);
+                margin-top: 8px;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>Speech to Text → JSON</h1>
+            <p class="sub">
+                Upload audio/video, transkrip dibuat langsung di browser kamu
+                (Whisper, tanpa API key), lalu export ke JSON.
+            </p>
+
+            <div class="card">
+                <div class="drop" id="drop">
+                    <div>
+                        <strong>Klik atau drag &amp; drop file</strong> di sini
+                    </div>
+                    <div id="fname" class="small">
+                        mp3, wav, m4a, ogg, webm, mp4 …
+                    </div>
+                </div>
+                <input
+                    type="file"
+                    id="file"
+                    accept="audio/*,video/*"
+                    class="hidden"
+                />
+                <audio id="player" controls class="hidden"></audio>
+
+                <div class="row">
+                    <div>
+                        <label for="model">Model</label>
+                        <select id="model">
+                            <option value="Xenova/whisper-tiny">
+                                Tiny (~40MB, cepat, kurang akurat)
+                            </option>
+                            <option value="Xenova/whisper-base" selected>
+                                Base (~80MB, seimbang)
+                            </option>
+                            <option value="Xenova/whisper-small">
+                                Small (~250MB, paling akurat, lambat)
+                            </option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="lang">Bahasa</label>
+                        <select id="lang">
+                            <option value="indonesian" selected>
+                                Indonesia
+                            </option>
+                            <option value="english">English</option>
+                            <option value="javanese">Jawa</option>
+                            <option value="malay">Melayu</option>
+                            <option value="auto">Deteksi otomatis</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="seg">Pembagian segmen</label>
+                        <select id="seg">
+                            <option value="single">
+                                Satu segmen (seperti ElevenLabs)
+                            </option>
+                            <option value="sentence">Per kalimat</option>
+                        </select>
+                    </div>
+                </div>
+                <label class="chk"
+                    ><input type="checkbox" id="spaces" checked /> Sertakan
+                    entri spasi di array <code>words</code></label
+                >
+
+                <div class="actions">
+                    <button class="primary" id="go" disabled>
+                        Mulai transkripsi
+                    </button>
+                </div>
+                <div class="bar hidden" id="barwrap"><i id="bar"></i></div>
+                <div id="status"></div>
+                <div class="small">
+                    Model diunduh sekali dari Hugging Face lalu di-cache
+                    browser. Setelah itu, audio kamu tidak dikirim ke mana pun.
+                </div>
+            </div>
+
+            <div class="card hidden" id="result">
+                <label>Teks</label>
+                <pre
+                    id="text"
+                    style="max-height: 160px; margin-bottom: 14px"
+                ></pre>
+                <label>JSON</label>
+                <pre id="json"></pre>
+                <div class="actions">
+                    <button class="primary" id="dl">Download JSON</button>
+                    <button id="copy">Salin JSON</button>
+                </div>
+            </div>
+        </main>
+
+        <script type="module">
+            import {
+                pipeline,
+                env,
+            } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3";
+
+            env.allowLocalModels = false;
+
+            const $ = (id) => document.getElementById(id);
+            const drop = $("drop"),
+                fileInput = $("file"),
+                goBtn = $("go");
+            let file = null,
+                outName = "transcript.json",
+                lastJson = null,
+                currentAudioUrl = null;
+            let asr = null,
+                asrModel = null;
+
+            const LANG_CODE = {
+                indonesian: "ind",
+                english: "eng",
+                javanese: "jav",
+                malay: "msa",
+                auto: "und",
+            };
+
+            function setStatus(msg, cls = "") {
+                const s = $("status");
+                s.textContent = msg;
+                s.className = cls;
+            }
+
+            function setBar(p) {
+                $("barwrap").classList.remove("hidden");
+                $("bar").style.width = Math.max(0, Math.min(100, p)) + "%";
+            }
+
+            function pick(f) {
+                if (!f) return;
+                file = f;
+                $("fname").textContent =
+                    f.name + " (" + (f.size / 1048576).toFixed(1) + " MB)";
+
+                if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
+                currentAudioUrl = URL.createObjectURL(f);
+
+                const p = $("player");
+                p.src = currentAudioUrl;
+                p.classList.remove("hidden");
+
+                outName = f.name.replace(/\.[^.]+$/, "") + ".json";
+                goBtn.disabled = false;
+                setStatus("");
+            }
+
+            // Mencegah browser membuka file jika user meleset saat drag & drop
+            ["dragover", "drop"].forEach((e) =>
+                window.addEventListener(e, (ev) => ev.preventDefault()),
+            );
+
+            drop.onclick = () => fileInput.click();
+            fileInput.onchange = () => pick(fileInput.files[0]);
+            ["dragenter", "dragover"].forEach((e) =>
+                drop.addEventListener(e, (ev) => {
+                    ev.preventDefault();
+                    drop.classList.add("over");
+                }),
+            );
+            ["dragleave", "drop"].forEach((e) =>
+                drop.addEventListener(e, (ev) => {
+                    ev.preventDefault();
+                    drop.classList.remove("over");
+                }),
+            );
+            drop.addEventListener("drop", (ev) =>
+                pick(ev.dataTransfer.files[0]),
+            );
+
+            async function decodeAudio(f) {
+                const buf = await f.arrayBuffer();
+                const AudioCtx =
+                    window.AudioContext || window.webkitAudioContext;
+                const ctx = new AudioCtx({ sampleRate: 16000 });
+                try {
+                    const audio = await ctx.decodeAudioData(buf);
+                    if (audio.numberOfChannels === 1)
+                        return audio.getChannelData(0);
+
+                    // Mix seluruh channel menjadi mono
+                    const len = audio.length;
+                    const out = new Float32Array(len);
+                    const numChannels = audio.numberOfChannels;
+                    for (let ch = 0; ch < numChannels; ch++) {
+                        const data = audio.getChannelData(ch);
+                        for (let i = 0; i < len; i++)
+                            out[i] += data[i] / numChannels;
+                    }
+                    return out;
+                } finally {
+                    await ctx.close();
+                }
+            }
+
+            async function loadModel(name) {
+                if (asr && asrModel === name) return asr;
+                asr = null;
+                asrModel = null;
+                setStatus("Mengunduh model…");
+                setBar(0);
+
+                const files = {};
+                asr = await pipeline("automatic-speech-recognition", name, {
+                    dtype: "q8",
+                    device: "wasm",
+                    progress_callback: (p) => {
+                        if (p.status === "progress" && p.file) {
+                            files[p.file] = p.progress || 0;
+                            const vals = Object.values(files);
+                            const avg =
+                                vals.reduce((a, b) => a + b, 0) / vals.length;
+                            setBar(avg);
+                            setStatus(
+                                "Mengunduh model… " + avg.toFixed(0) + "%",
+                            );
+                        }
+                    },
+                });
+                asrModel = name;
+                return asr;
+            }
+
+            const r2 = (n) => Math.round(n * 100) / 100;
+
+            function buildJson(
+                chunks,
+                fallbackText,
+                duration,
+                langKey,
+                segMode,
+                withSpaces,
+            ) {
+                const words = [];
+
+                if (chunks && chunks.length > 0) {
+                    for (let i = 0; i < chunks.length; i++) {
+                        const c = chunks[i];
+                        const t = (c.text || "").trim();
+                        if (!t) continue;
+                        const s =
+                            c.timestamp?.[0] ??
+                            (words.length ? words[words.length - 1].end : 0);
+                        let e = c.timestamp?.[1];
+                        if (e == null) e = Math.min(duration, s + 0.4);
+                        words.push({ text: t, start: s, end: Math.max(e, s) });
+                    }
+                } else if (fallbackText) {
+                    // Fallback jika model tidak mengembalikan timestamp per kata
+                    const rawWords = fallbackText.trim().split(/\s+/);
+                    const step = duration / Math.max(1, rawWords.length);
+                    rawWords.forEach((w, idx) => {
+                        words.push({
+                            text: w,
+                            start: idx * step,
+                            end: (idx + 1) * step,
+                        });
+                    });
+                }
+
+                const groups = [];
+                if (segMode === "single") {
+                    if (words.length) groups.push(words);
+                } else {
+                    let cur = [];
+                    for (const w of words) {
+                        cur.push(w);
+                        if (/[.?!…]["')\]]?$/.test(w.text)) {
+                            groups.push(cur);
+                            cur = [];
+                        }
+                    }
+                    if (cur.length) groups.push(cur);
+                }
+
+                const segments = groups.map((g) => {
+                    const wl = [];
+                    g.forEach((w, i) => {
+                        if (withSpaces && i > 0) {
+                            const spaceStart = r2(g[i - 1].end);
+                            const spaceEnd = Math.max(spaceStart, r2(w.start));
+                            wl.push({
+                                text: " ",
+                                start_time: spaceStart,
+                                end_time: spaceEnd,
+                            });
+                        }
+                        wl.push({
+                            text: w.text,
+                            start_time: r2(w.start),
+                            end_time: r2(w.end),
+                        });
+                    });
+                    return {
+                        text: g.map((w) => w.text).join(" "),
+                        start_time: r2(g[0].start),
+                        end_time: r2(g[g.length - 1].end),
+                        speaker: { id: "speaker_0", name: "Speaker 0" },
+                        words: wl,
+                    };
+                });
+
+                return { language_code: LANG_CODE[langKey] || "und", segments };
+            }
+
+            goBtn.onclick = async () => {
+                if (!file) return;
+                goBtn.disabled = true;
+                $("result").classList.add("hidden");
+
+                try {
+                    const modelName = $("model").value;
+                    const langKey = $("lang").value;
+
+                    const transcriber = await loadModel(modelName);
+
+                    setBar(0);
+                    setStatus("Membaca & decode audio…");
+                    const audio = await decodeAudio(file);
+                    const duration = audio.length / 16000;
+
+                    setBar(100);
+                    setStatus(
+                        "Transkripsi berjalan… (bisa beberapa menit untuk audio panjang, jangan tutup tab)",
+                    );
+                    await new Promise((r) => setTimeout(r, 50));
+
+                    const opts = {
+                        return_timestamps: "word",
+                        chunk_length_s: 30,
+                        stride_length_s: 5,
+                        task: "transcribe",
+                    };
+                    if (langKey !== "auto") opts.language = langKey;
+
+                    const t0 = performance.now();
+                    const out = await transcriber(audio, opts);
+                    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+
+                    const finalText = (out.text || "").trim();
+                    lastJson = buildJson(
+                        out.chunks || [],
+                        finalText,
+                        duration,
+                        langKey,
+                        $("seg").value,
+                        $("spaces").checked,
+                    );
+
+                    $("text").textContent =
+                        finalText || "(Tidak ada suara terdeteksi)";
+                    $("json").textContent = JSON.stringify(lastJson, null, 2);
+                    $("result").classList.remove("hidden");
+                    setStatus(
+                        "Selesai dalam " +
+                            secs +
+                            " detik. Audio " +
+                            duration.toFixed(1) +
+                            " detik.",
+                        "ok",
+                    );
+                } catch (err) {
+                    console.error(err);
+                    setStatus("Error: " + (err.message || err), "err");
+                } finally {
+                    goBtn.disabled = false;
+                }
+            };
+
+            $("dl").onclick = () => {
+                if (!lastJson) return;
+                const blob = new Blob([JSON.stringify(lastJson, null, 2)], {
+                    type: "application/json",
+                });
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(blob);
+                a.download = outName;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+            };
+
+            $("copy").onclick = async () => {
+                if (!lastJson) return;
+                try {
+                    await navigator.clipboard.writeText(
+                        JSON.stringify(lastJson, null, 2),
+                    );
+                    setStatus("JSON disalin ke clipboard.", "ok");
+                } catch {
+                    setStatus(
+                        "Gagal menyalin, gunakan tombol Download.",
+                        "err",
+                    );
+                }
+            };
+        </script>
+    </body>
+</html>
